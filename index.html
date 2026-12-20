@@ -542,7 +542,7 @@ a.steam .icon{height:22px;width:22px}
   .filters .qty{flex:auto;justify-content:space-between}
   .filters .qty input{width:106px}
   .filters input,.filters select{font-size:1rem}
-  
+
   .craft-grid{gap:22px}
   .flow{gap:7px}
   .flow>div{gap:5px}
@@ -1436,10 +1436,10 @@ function refreshCalculator(){
   const rows=routesFor(metal,n,mod);
   const best=[...rows].sort((a,b)=>b.bars-a.bars||a.j-b.j)[0];
   const selected=rows.find(z=>z.r.at===qs.get('line'))||best;
-  const {r,furnace,runs,dust,bars,water,j,dustLeft,oreLeft,slurry}=selected;
+  const {r,furnace,runs,dust,bars,water,dustLeft,oreLeft,slurry}=selected;
   const barStr=n=>t(`${fmt(n)}本`,`${fmt(n)} ${n===1?'bar':'bars'}`);
   const header=t(`${title(metal.ore)}${fmt(n)}個の加工結果`,`Results for ${fmt(n)} ${title(metal.ore)}`);
-  
+
   const cost1=processStats(r,mod).J*runs, cost2=processStats(furnace,mod).J*bars;
   const step=(source,count,station,recipe,cycles,subtotal)=>`<div class="conversion">
     ${itemLink(source,count,35,'inline')}
@@ -1555,9 +1555,10 @@ function openMenu(){
 function safePath(){
   return path(route,arg,Object.fromEntries(qs.entries()));
 }
-function syncQuery(){
+function syncQuery(charging=false){
   const line=qs.get('line');
   qs=new URLSearchParams();
+  if(route==='calc'&&charging)qs.set('view','charge');
   if(route==='calc'&&line)qs.set('line',line);
   for(const el of many('[data-field]',val('main'))){
     const value=el.type==='number'?String(number(el.value)):el.value;
@@ -1572,6 +1573,10 @@ function refresh(){
   if(route==='item'&&arg==='DigitalMinerItem')updateMiner();
   if(route==='calc')refreshCalculator();
 }
+function extraChargeTarget(){
+  const id=qs.get('powered');
+  return route==='calc'&&own(items,id)&&items[id].charge&&items[id].cal;
+}
 function parseHash(){
   const raw=location.hash.slice(1);
   const [anchor,...search]=raw.split('?'), parts=anchor.split('/');
@@ -1581,7 +1586,7 @@ function parseHash(){
   qs=new URLSearchParams(search.join('?'));
   const resolved=route==='recipe'&&/^[1-9]\d*$/.test(arg)?D.recipes[Number(arg)-1]:null;
   const onlyExtra=route==='item'&&(own(items,arg)&&items[arg].cal||arg.startsWith('CalamityMod/'))||route==='stage'&&Number(arg)>15&&Number(arg)<=19||resolved?.cal;
-  if(onlyExtra)cal=true;
+  if(onlyExtra||extraChargeTarget())cal=true;
   if(route==='item'&&!own(items,arg)&&!isExternal(arg)||route==='npc'&&!own(people,arg)||route==='build'&&!own(guides,arg)||
     route==='stage'&&(!/^[1-9]\d*$/.test(arg)||Number(arg)>D.stages.length)||route==='recipe'&&!resolved||
     !own(categories,route)&&!['item','npc','build','stage','recipe'].includes(route)){
@@ -1657,6 +1662,10 @@ document.addEventListener('click',e=>{
     case 'pack':{
       const inDrawer=document.body.classList.contains('drawer');
       cal=!cal;save('calamity',cal);
+      if(!cal&&extraChargeTarget()){
+        qs.delete('powered');
+        history.replaceState(null,'',url(safePath()));
+      }
       const extra=route==='item'&&(items[arg]?.cal||arg.startsWith('CalamityMod/'))||
         route==='recipe'&&D.recipes[Number(arg)-1]?.cal||route==='stage'&&Number(arg)>15;
       if(!cal&&extra){location.hash=url('extras')}
@@ -1692,7 +1701,7 @@ document.addEventListener('keydown',e=>{
 val('main').addEventListener('input',e=>{
   if(!e.target.dataset.field||e.isComposing)return;
   if(e.target.dataset.field==='ore')qs.delete('line');
-  syncQuery();refresh();
+  syncQuery(!!e.target.closest('#charging'));refresh();
 });
 val('main').addEventListener('change',e=>{
   const input=e.target;
@@ -1705,7 +1714,7 @@ val('main').addEventListener('change',e=>{
 });
 // Input updates the URL immediately. A blur during navigation belongs to the old page.
 val('main').addEventListener('compositionend',e=>{
-  if(e.target.dataset.field){syncQuery();refresh()}
+  if(e.target.dataset.field){syncQuery(!!e.target.closest('#charging'));refresh()}
 });
 if('scrollRestoration' in history) history.scrollRestoration='manual';
 window.addEventListener('hashchange',()=>render());
